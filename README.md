@@ -8,6 +8,10 @@ The monitor gate `INDIA_RADAR_MONITOR_ENABLED` and delivery gate `INDIA_RADAR_DE
 
 Eight of 15 P1 sources have complete hosted probes and quiet baselines in the private state (22 relevant jobs on 18 November 2026). Seven sources remain disabled, including Hyatt because its Taleo API reports 456 India vacancies but exposes only 452 unique requisitions. [Private current state](https://github.com/atharvakul003-cpu/india-hotel-revenue-radar/blob/main/docs/current-state.md).
 
+## Latest private-state verification
+
+On 30 November 2026, [the one-time Atica verification](https://github.com/atharvakul003-cpu/india-hotel-revenue-radar-runner/actions/runs/46421448448) confirmed that `INDIA_STATE_REPO_TOKEN` was present, but `actions/checkout@v4` received HTTP 403 from the private repository: `Write access to repository not granted`. The baseline check, monitor, and checkpoint were therefore not run. The one-time workflow has been removed. The scheduled monitor and email delivery remain disabled. Check that the fine-grained token is active, grants access to exactly `atharvakul003-cpu/india-hotel-revenue-radar` with `Contents: Read and write`, and that the public runner secret holds the current token. Re-test before enabling the monitor gate.
+
 ## Private state and delivery setup
 
 1. Create a fine-grained GitHub token restricted to the **one private** repository `atharvakul003-cpu/india-hotel-revenue-radar`, with repository `Contents: Read and write`. Save it only as this public repository's Actions secret `INDIA_STATE_REPO_TOKEN`. The credential can access the private repository's contents; this workflow checks out and updates only `radar-state`. Never print or commit the token. The UK repository is outside the token's scope.
