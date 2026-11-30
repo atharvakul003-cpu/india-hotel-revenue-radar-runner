@@ -1,5 +1,5 @@
 """Gmail send-only delivery, with pre-send claim to prevent replay after crashes."""
-import base64,hashlib,json,os
+import base64,hashlib,json,os,smtplib,ssl
 from email.message import EmailMessage
 from urllib.parse import urlencode
 from urllib.request import Request,urlopen
@@ -22,17 +22,38 @@ def send_gmail(msg):
     req=Request('https://gmail.googleapis.com/gmail/v1/users/me/messages/send',data=json.dumps({'raw':raw}).encode(),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json'},method='POST')
     with urlopen(req,timeout=20) as response:return json.load(response)['id']
 
-def dispatch(state,checkpoint,limit=20):
+def send_smtp(msg):
+    sender=os.environ.get('INDIA_RADAR_SENDER','')
+    password=os.environ.get('INDIA_RADAR_SMTP_APP_PASSWORD','')
+    if not sender or not password:raise RuntimeError('India SMTP secrets missing')
+    with smtplib.SMTP('smtp.gmail.com',587,timeout=30) as server:
+        server.ehlo()
+        server.starttls(context=ssl.create_default_context())
+        server.ehlo()
+        server.login(sender,password)
+        refused=server.send_message(msg,from_addr=sender,to_addrs=[msg['To']])
+        if refused:raise RuntimeError('Gmail SMTP rejected the recipient')
+    return 'smtp_accepted'
+
+def send_mail(msg):
+    if os.environ.get('INDIA_RADAR_SMTP_APP_PASSWORD'):
+        return send_smtp(msg)
+    return send_gmail(msg)
+
+def dispatch(state,checkpoint,limit=20,event_id=None):
     sender=os.environ.get('INDIA_RADAR_SENDER','');recipient=os.environ.get('INDIA_RADAR_RECIPIENT','')
     if not sender or not recipient:raise RuntimeError('India sender/recipient not configured')
-    pending=list(state.db.execute("SELECT * FROM outbox WHERE status='pending' ORDER BY created_at LIMIT ?",(limit,)))
+    if event_id:
+        pending=list(state.db.execute("SELECT * FROM outbox WHERE status='pending' AND event_id=?",(event_id,)))
+    else:
+        pending=list(state.db.execute("SELECT * FROM outbox WHERE status='pending' ORDER BY created_at LIMIT ?",(limit,)))
     results=[]
     for row in pending:
         event=row['event_id'];payload=json.loads(row['payload_json'])
         with state.db:state.db.execute("UPDATE outbox SET status='sending' WHERE event_id=? AND status='pending'",(event,))
         checkpoint() # A failed checkpoint prevents send.
         try:
-            provider_id=send_gmail(message(payload,event,sender,recipient,row['created_at']))
+            provider_id=send_mail(message(payload,event,sender,recipient,row['created_at']))
         except Exception as exc:
             # Ambiguous network responses are held; never automatically resend.
             with state.db:state.db.execute("UPDATE outbox SET status='held',error=? WHERE event_id=?",(type(exc).__name__,event))
