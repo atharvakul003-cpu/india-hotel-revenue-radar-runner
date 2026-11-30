@@ -10,7 +10,11 @@ Eight of 15 P1 sources have complete hosted probes and quiet baselines in the pr
 
 ## Latest private-state verification
 
-On 30 November 2026, [the one-time Atica verification](https://github.com/atharvakul003-cpu/india-hotel-revenue-radar-runner/actions/runs/46421448448) confirmed that `INDIA_STATE_REPO_TOKEN` was present, but `actions/checkout@v4` received HTTP 403 from the private repository: `Write access to repository not granted`. The baseline check, monitor, and checkpoint were therefore not run. The one-time workflow has been removed. The scheduled monitor and email delivery remain disabled. Check that the fine-grained token is active, grants access to exactly `atharvakul003-cpu/india-hotel-revenue-radar` with `Contents: Read and write`, and that the public runner secret holds the current token. Re-test before enabling the monitor gate.
+On 30 November 2026, the [controlled Atica run](https://github.com/atharvakul003-cpu/india-hotel-revenue-radar-runner/actions/runs/46422605279) passed: private checkout succeeded, the existing baseline remained unchanged, 12 Atica listings were checked, zero new relevant roles and zero alerts were queued, and a new checkpoint was pushed to the private `radar-state` branch. The state assertion confirmed one new complete check, zero sent emails, and zero historical jobs requeued. The one-time workflow was removed after verification. The earlier [403 checkout failure](https://github.com/atharvakul003-cpu/india-hotel-revenue-radar-runner/actions/runs/46421448448) was resolved by correcting the token permissions. Scheduled monitoring and Gmail delivery remain disabled.
+
+## Next: independent Gmail credentials
+
+Create Actions secrets in this **public runner** repository for `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`, `INDIA_RADAR_SENDER`, and `INDIA_RADAR_RECIPIENT`. Use a Gmail OAuth refresh token authorized for send-only access to the sender's account. The sender and recipient may be the same address for the first controlled email test. Never commit these values or paste them into logs or chat. Keep `INDIA_RADAR_DELIVERY_ENABLED` unset until authentication, one controlled real send, and duplicate prevention are verified; keep `INDIA_RADAR_MONITOR_ENABLED` unset during credential setup.
 
 ## Private state and delivery setup
 
