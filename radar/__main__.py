@@ -6,7 +6,6 @@ from .http import HttpClient
 from .models import SourceError
 from .rules import revenue_role,relevant
 from .state import State
-from .delivery import dispatch
 
 ROOT=Path(__file__).resolve().parents[1]
 ADAPTERS={'paradox':'ParadoxAdapter','ihg':'IHGAdapter','ihcl':'IHCLAdapter','revgrow':'RevgrowAdapter','keka':'KekaAdapter','hospitality_minds':'HospitalityMindsAdapter','attrax':'AttraxAdapter','oracle':'OracleAdapter','hyatt_taleo':'HyattTaleoAdapter'}
@@ -71,8 +70,6 @@ def run(mode,only=None):
         if state:
             save=lambda:checkpoint(directory,state)
             save()
-            if os.environ.get('INDIA_RADAR_DELIVERY_ENABLED')=='true':
-                print(json.dumps({'event':'delivery','results':dispatch(state,save)}),flush=True)
             print(json.dumps({'event':'health','sources':state.report()}),flush=True)
     finally:
         if state:state.close()
