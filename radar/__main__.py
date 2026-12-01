@@ -8,8 +8,8 @@ from .rules import revenue_role,relevant
 from .state import State
 
 ROOT=Path(__file__).resolve().parents[1]
-ADAPTERS={'paradox':'ParadoxAdapter','ihg':'IHGAdapter','ihcl':'IHCLAdapter','revgrow':'RevgrowAdapter','keka':'KekaAdapter','hospitality_minds':'HospitalityMindsAdapter','attrax':'AttraxAdapter','oracle':'OracleAdapter','hyatt_taleo':'HyattTaleoAdapter'}
-MODULES={'paradox':'paradox','ihg':'ihg','ihcl':'ihcl','revgrow':'revgrow','keka':'keka','hospitality_minds':'hospitality_minds','attrax':'attrax','oracle':'oracle','hyatt_taleo':'hyatt_taleo'}
+ADAPTERS={'paradox':'ParadoxAdapter','ihg':'IHGAdapter','ihcl':'IHCLAdapter','revgrow':'RevgrowAdapter','keka':'KekaAdapter','hospitality_minds':'HospitalityMindsAdapter','attrax':'AttraxAdapter','oracle':'OracleAdapter','hyatt_taleo':'HyattTaleoAdapter','nile':'NileAdapter','aman_workday':'AmanWorkdayAdapter'}
+MODULES={'paradox':'paradox','ihg':'ihg','ihcl':'ihcl','revgrow':'revgrow','keka':'keka','hospitality_minds':'hospitality_minds','attrax':'attrax','oracle':'oracle','hyatt_taleo':'hyatt_taleo','nile':'nile','aman_workday':'aman_workday'}
 
 def configured():return json.loads((ROOT/'config/sources.json').read_text())
 
@@ -17,7 +17,7 @@ def fetch(source):
     from importlib import import_module
     entry=dict(source,source_id=source['id'],source_key=source['id'])
     host=urlsplit(source['listing_url']).hostname
-    client=HttpClient([host],max_run_seconds=source.get('max_run_seconds',90),max_requests=250)
+    client=HttpClient([host,*source.get('api_hosts',[])],max_run_seconds=source.get('max_run_seconds',90),max_requests=250)
     adapter=getattr(import_module('.adapters.'+MODULES[source['adapter']],__package__),ADAPTERS[source['adapter']])(entry,client)
     snapshot=adapter.fetch()
     if not snapshot.complete or len(snapshot.jobs)!=snapshot.expected_count:raise SourceError('incomplete','Snapshot count invalid')
