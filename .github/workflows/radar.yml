@@ -19,9 +19,14 @@ concurrency:
   cancel-in-progress: false
 jobs:
   radar:
-    # The manual probe is public/read-only. All stateful runs require the
-    # explicit monitor gate. A scheduled event cannot bypass this gate.
-    if: (github.event_name == 'workflow_dispatch' && inputs.mode == 'probe') || vars.INDIA_RADAR_MONITOR_ENABLED == 'true'
+    # The verified two-hour schedule monitors private India state. Manual
+    # probes stay read-only; manual monitoring retains its variable gate.
+    if: >-
+      github.event_name == 'schedule' ||
+      (github.event_name == 'workflow_dispatch' && (
+        inputs.mode == 'probe' ||
+        (inputs.mode == 'monitor' && vars.INDIA_RADAR_MONITOR_ENABLED == 'true')
+      ))
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
