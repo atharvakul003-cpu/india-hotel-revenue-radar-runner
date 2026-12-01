@@ -10,8 +10,7 @@ on:
         description: Optional single P1 source ID
         required: false
   schedule:
-    - cron: '23 */2 * * *'
-      timezone: Asia/Kolkata
+    - cron: '41 1-23/2 * * *' # UTC; 23:11, 01:11, ... India time
 permissions:
   contents: read
 concurrency:
