@@ -33,10 +33,14 @@ def fetch(source):
 def checkpoint(state_dir,db):
     state_dir=Path(state_dir)
     if not (state_dir/'.git').exists():raise RuntimeError('Independent state checkout missing')
-    tmp=state_dir/'radar.sqlite.next'
-    target=__import__('sqlite3').connect(tmp)
-    with target:db.db.backup(target)
-    target.close();tmp.replace(state_dir/'radar.sqlite')
+    # SQLite commits each transaction to the live database. Replacing that
+    # file while db.db remains open detaches its inode and makes the next write
+    # fail with SQLITE_READONLY. Stage the committed file without replacing it.
+    if db.db.in_transaction:raise RuntimeError('Refusing to checkpoint an open SQLite transaction')
+    if db.db.execute('PRAGMA journal_mode').fetchone()[0].lower()!='delete':
+        raise RuntimeError('State checkpoint requires SQLite DELETE journal mode')
+    if db.db.execute('PRAGMA quick_check').fetchone()[0]!='ok':
+        raise RuntimeError('State database integrity check failed')
     # The state branch inherits a repository-wide *.sqlite ignore rule. Only
     # this dedicated, non-secret checkpoint is intentionally force-added.
     cmds=[['git','add','-f','radar.sqlite'],['git','-c','user.name=India Revenue Radar','-c','user.email=india-radar@users.noreply.github.com','commit','-m','Checkpoint India radar state'],['git','push','origin','HEAD:radar-state']]

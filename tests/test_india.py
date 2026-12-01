@@ -1,4 +1,4 @@
-import json,os,tempfile,unittest
+import json,os,subprocess,tempfile,unittest
 from pathlib import Path
 from unittest.mock import patch,Mock
 from radar.models import Job,Snapshot
@@ -23,6 +23,56 @@ class IndiaRulesTest(unittest.TestCase):
         self.assertTrue(relevant(job(title='Distribution Revenue Analyst',desc='Hotel dynamic pricing, forecasting, occupancy and RevPAR strategy')))
 
 class StateTest(unittest.TestCase):
+    def test_accepted_previous_test_is_held_and_new_test_replays_zero(self):
+        from radar.email_dispatch import main,PREVIOUS_TEST_EVENT,TEST_EVENT
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);remote=root/'remote.git';state_dir=root/'state';fresh=root/'fresh'
+            subprocess.run(['git','init','--bare','-q',str(remote)],check=True)
+            subprocess.run(['git','init','-q','-b','radar-state',str(state_dir)],check=True)
+            subprocess.run(['git','remote','add','origin',str(remote)],cwd=state_dir,check=True)
+            db=State(state_dir/'radar.sqlite')
+            with db.db:
+                db.db.execute("INSERT INTO sources(source_id,baseline_at,last_count) VALUES('atica','2026-11-30',12)")
+                db.db.execute("INSERT INTO outbox(event_id,job_key,payload_json,status,created_at) VALUES(?,?,?,'sending','2026-12-01')",(PREVIOUS_TEST_EVENT,PREVIOUS_TEST_EVENT,'{}'))
+            db.close()
+            send=Mock(return_value='gmail-id-for-v2')
+            with patch.dict(os.environ,{'INDIA_RADAR_STATE_DIR':str(state_dir)}):
+                self.assertEqual(main('reconcile',send,None,None),0)
+            send.assert_not_called()
+            subprocess.run(['git','clone','-q','-b','radar-state',str(remote),str(fresh)],check=True)
+            with patch.dict(os.environ,{'INDIA_RADAR_STATE_DIR':str(fresh)}):
+                self.assertEqual(main('test',send,'sender@example.org','recipient@example.org'),0)
+                self.assertEqual(main('test',send,'sender@example.org','recipient@example.org'),0)
+            send.assert_called_once()
+            db=State(fresh/'radar.sqlite')
+            self.assertEqual(db.db.execute('SELECT status FROM outbox WHERE event_id=?',(PREVIOUS_TEST_EVENT,)).fetchone()[0],'held')
+            self.assertEqual(db.db.execute('SELECT status FROM outbox WHERE event_id=?',(TEST_EVENT,)).fetchone()[0],'sent')
+            self.assertEqual(db.db.execute("SELECT last_count FROM sources WHERE source_id='atica'").fetchone()[0],12)
+            db.close()
+
+    def test_live_sqlite_connection_survives_multiple_private_checkpoints(self):
+        from radar.__main__ import checkpoint
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);remote=root/'remote.git';state_dir=root/'state';fresh=root/'fresh'
+            subprocess.run(['git','init','--bare','-q',str(remote)],check=True)
+            subprocess.run(['git','init','-q','-b','radar-state',str(state_dir)],check=True)
+            subprocess.run(['git','remote','add','origin',str(remote)],cwd=state_dir,check=True)
+            db=State(state_dir/'radar.sqlite')
+            with db.db:
+                db.db.execute("INSERT INTO sources(source_id,baseline_at,last_count) VALUES('atica','2026-11-30',12)")
+                db.db.execute("INSERT INTO outbox(event_id,job_key,payload_json,created_at) VALUES('test','test','{}','2026-12-01')")
+            checkpoint(state_dir,db)
+            with db.db:db.db.execute("UPDATE outbox SET status='sending' WHERE event_id='test'")
+            checkpoint(state_dir,db)
+            with db.db:db.db.execute("UPDATE outbox SET status='sent',provider_id='gmail-id' WHERE event_id='test'")
+            checkpoint(state_dir,db)
+            db.close()
+            subprocess.run(['git','clone','-q','-b','radar-state',str(remote),str(fresh)],check=True)
+            copy=State(fresh/'radar.sqlite')
+            self.assertEqual(tuple(copy.db.execute("SELECT status,provider_id FROM outbox WHERE event_id='test'").fetchone()),('sent','gmail-id'))
+            self.assertEqual(tuple(copy.db.execute("SELECT baseline_at,last_count FROM sources WHERE source_id='atica'").fetchone()),('2026-11-30',12))
+            copy.close()
+
     def test_quiet_baseline_repeat_and_new_alert(self):
         with tempfile.TemporaryDirectory() as directory:
             path=Path(directory)/'india.sqlite'
