@@ -50,6 +50,22 @@ class NewSourceContractTest(unittest.TestCase):
         client.request.side_effect=[json.dumps(payload()),json.dumps(payload(3))]
         with self.assertRaisesRegex(Exception,'count or page length'):AmanWorkdayAdapter(source,client).fetch()
 
+    def test_aman_nonzero_india_filter_and_detail_identity(self):
+        from radar.adapters.aman_workday import AmanWorkdayAdapter
+        source={'id':'aman','source_id':'aman','name':'Aman','listing_url':'https://aman.wd103.myworkdayjobs.com/AmanGroupExternal'}
+        row={'title':'Revenue Manager','externalPath':'/job/Mumbai-India/Revenue-Manager_JR105585','locationsText':'Mumbai, India'}
+        facet={'total':1,'jobPostings':[row],'facets':[{'facetParameter':'locationMainGroup','values':[
+            {'facetParameter':'locationCountry','values':[{'descriptor':'India','id':'in-id','count':1}]}]}]}
+        filtered={'total':1,'jobPostings':[row]}
+        client=Mock();client.request.side_effect=[json.dumps(facet),json.dumps(filtered),json.dumps(facet)]
+        snap=AmanWorkdayAdapter(source,client).fetch()
+        self.assertEqual((snap.expected_count,snap.jobs[0].external_id),(1,'JR105585'))
+        self.assertEqual(client.request.call_args_list[1].kwargs['body']['appliedFacets'],{'locationCountry':['in-id']})
+        client.get.return_value=json.dumps({'jobPostingInfo':{'jobReqId':'JR105585','title':'Revenue Manager',
+            'country':{'descriptor':'India'},'jobDescription':'Hotel pricing and RevPAR'}})
+        enriched=AmanWorkdayAdapter(source,client).enrich(snap.jobs[0])
+        self.assertEqual(enriched.detail_status,'feed_verified')
+
 class StateTest(unittest.TestCase):
     def test_accepted_previous_test_is_held_and_new_test_replays_zero(self):
         from radar.email_dispatch import main,PREVIOUS_TEST_EVENT,TEST_EVENT
