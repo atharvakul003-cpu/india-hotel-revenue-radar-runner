@@ -22,6 +22,34 @@ class IndiaRulesTest(unittest.TestCase):
         self.assertFalse(relevant(job(title='Distribution Executive',desc='OTA reservation uploads')))
         self.assertTrue(relevant(job(title='Distribution Revenue Analyst',desc='Hotel dynamic pricing, forecasting, occupancy and RevPAR strategy')))
 
+class NewSourceContractTest(unittest.TestCase):
+    def test_nile_complete_pages_and_identity_guard(self):
+        from radar.adapters.nile import NileAdapter
+        source={'id':'nile','source_id':'nile','name':'NILE Hospitality','listing_url':'https://careersatnile.com/careers/jobs','api_hosts':['baikalsphere.com']}
+        def row(i):return {'slug':f'job-{i:05d}','title':'Revenue Analyst' if i==50 else 'Chef','posted_at':'2026-12-01T00:00:00Z'}
+        pages=[{'success':True,'data':{'page':1,'limit':50,'total':51,'jobs':[row(i) for i in range(50)]}},
+               {'success':True,'data':{'page':2,'limit':50,'total':51,'jobs':[row(50)]}},
+               {'success':True,'data':{'page':1,'limit':50,'total':51,'jobs':[row(i) for i in range(50)]}}]
+        client=Mock();client.get.side_effect=[json.dumps(x) for x in pages]
+        snap=NileAdapter(source,client).fetch()
+        self.assertEqual((snap.expected_count,len(snap.jobs),snap.pages),(51,51,3))
+        self.assertEqual(snap.jobs[-1].external_id,'job-00050')
+        pages[1]['data']['jobs'][0]=row(0)
+        client.get.side_effect=[json.dumps(x) for x in pages]
+        with self.assertRaisesRegex(Exception,'repeated'):NileAdapter(source,client).fetch()
+
+    def test_aman_absent_india_requires_complete_stable_country_facet(self):
+        from radar.adapters.aman_workday import AmanWorkdayAdapter
+        source={'id':'aman','source_id':'aman','name':'Aman','listing_url':'https://aman.wd103.myworkdayjobs.com/AmanGroupExternal'}
+        def payload(total=2):return {'total':total,'jobPostings':[{},{}],
+            'facets':[{'facetParameter':'locationMainGroup','values':[{'facetParameter':'locationCountry','values':[
+                {'descriptor':'Sri Lanka','id':'lk','count':2}]}]}]}
+        client=Mock();client.request.side_effect=[json.dumps(payload()),json.dumps(payload())]
+        snap=AmanWorkdayAdapter(source,client).fetch()
+        self.assertEqual((snap.expected_count,snap.pages,len(snap.jobs)),(0,2,0))
+        client.request.side_effect=[json.dumps(payload()),json.dumps(payload(3))]
+        with self.assertRaisesRegex(Exception,'count or page length'):AmanWorkdayAdapter(source,client).fetch()
+
 class StateTest(unittest.TestCase):
     def test_accepted_previous_test_is_held_and_new_test_replays_zero(self):
         from radar.email_dispatch import main,PREVIOUS_TEST_EVENT,TEST_EVENT
