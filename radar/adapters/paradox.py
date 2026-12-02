@@ -81,7 +81,7 @@ class ParadoxAdapter:
             data=first if number==1 else self.page(number)
             if data['totalJob']!=total:raise CatalogueInstability('listing_changed','Paradox total changed during pagination')
             if len(data['jobs'])!=min(self.page_size,max(0,total-(number-1)*self.page_size)):
-                raise CatalogueInstability('incomplete','Paradox page length does not match advertised total')
+                raise CatalogueInstability('incomplete',f'Paradox page {number}/{pages} length {len(data["jobs"])} != {min(self.page_size,max(0,total-(number-1)*self.page_size))} (total {total}, received total {data["totalJob"]})')
             for row in data['jobs']:
                 job=self.job(row);ref=job.raw_identifiers['paradox_reference']
                 if job.external_id in ids or ref in refs:raise SourceError('duplicate_id','Paradox repeated a requisition/reference')
