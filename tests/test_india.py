@@ -1,7 +1,8 @@
-import json,os,subprocess,tempfile,unittest
+import json,os,subprocess,tempfile,time,unittest
 from pathlib import Path
 from unittest.mock import patch,Mock
-from radar.models import Job,Snapshot
+from radar.models import Job,Snapshot,CatalogueInstability
+from radar.adapters.paradox import ParadoxAdapter
 from radar.rules import relevant,india_location,revenue_role
 from radar.state import State
 from radar.delivery import message,dispatch
@@ -21,6 +22,28 @@ class IndiaRulesTest(unittest.TestCase):
     def test_distribution_requires_duties(self):
         self.assertFalse(relevant(job(title='Distribution Executive',desc='OTA reservation uploads')))
         self.assertTrue(relevant(job(title='Distribution Revenue Analyst',desc='Hotel dynamic pricing, forecasting, occupancy and RevPAR strategy')))
+
+class MarriottSnapshotTest(unittest.TestCase):
+    def test_two_unstable_traversals_can_recover_without_accepting_partial_data(self):
+        client=Mock(deadline=time.monotonic()+300)
+        adapter=ParadoxAdapter({'listing_url':'https://careers.marriott.com/jobs','source_id':'marriott','page_size':20},client)
+        adapter.traverse=Mock(side_effect=[
+            CatalogueInstability('incomplete','Page length changed'),
+            CatalogueInstability('listing_changed','Total changed'),
+            ([job()],1,1),([job()],1,1),
+        ])
+        snapshot=adapter.fetch()
+        self.assertTrue(snapshot.complete)
+        self.assertEqual(snapshot.expected_count,1)
+        self.assertEqual(len(adapter.observation['attempts']),3)
+        self.assertEqual(adapter.traverse.call_count,4)
+
+    def test_three_unstable_traversals_never_become_a_snapshot(self):
+        client=Mock(deadline=time.monotonic()+300)
+        adapter=ParadoxAdapter({'listing_url':'https://careers.marriott.com/jobs','source_id':'marriott','page_size':20},client)
+        adapter.traverse=Mock(side_effect=CatalogueInstability('incomplete','Page length changed'))
+        with self.assertRaises(CatalogueInstability):adapter.fetch()
+        self.assertEqual(adapter.traverse.call_count,3)
 
 class StateTest(unittest.TestCase):
     def test_accepted_previous_test_is_held_and_new_test_replays_zero(self):

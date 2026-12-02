@@ -92,7 +92,7 @@ class ParadoxAdapter:
     def fetch(self):
         trace={'attempts':[],'retry_performed':False}
         try:
-            for attempt in (1,2):
+            for attempt in (1,2,3):
                 start=time.monotonic()
                 try:
                     jobs,total,pages=self.traverse()
@@ -112,7 +112,7 @@ class ParadoxAdapter:
                     remaining=self.client.deadline-time.monotonic()
                     required=max(20,elapsed*1.1+10)
                     trace.update(retry_required_seconds=round(required,2),remaining_seconds=round(remaining,2))
-                    if attempt==1 and remaining>=required:
+                    if attempt<3 and remaining>=required:
                         trace['retry_performed']=True
                         continue
                     raise

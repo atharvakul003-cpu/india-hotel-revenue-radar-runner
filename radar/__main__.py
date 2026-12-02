@@ -17,7 +17,7 @@ def fetch(source):
     from importlib import import_module
     entry=dict(source,source_id=source['id'],source_key=source['id'])
     host=urlsplit(source['listing_url']).hostname
-    client=HttpClient([host],max_run_seconds=source.get('max_run_seconds',90),max_requests=250)
+    client=HttpClient([host],max_run_seconds=source.get('max_run_seconds',90),max_requests=source.get('max_requests',250))
     adapter=getattr(import_module('.adapters.'+MODULES[source['adapter']],__package__),ADAPTERS[source['adapter']])(entry,client)
     snapshot=adapter.fetch()
     if not snapshot.complete or len(snapshot.jobs)!=snapshot.expected_count:raise SourceError('incomplete','Snapshot count invalid')
